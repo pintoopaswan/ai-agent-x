@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aura - Voice AI Agent</title>
+    <link rel="stylesheet" href="/frontend/style.css">
+    <!-- FontAwesome icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="glass-bg"></div>
+
+    <div class="app-container">
+        <!-- Sidebar config panel -->
+        <aside class="config-sidebar">
+            <div class="sidebar-header">
+                <h2><i class="fa-solid fa-sliders"></i> System Settings</h2>
+            </div>
+
+            <form id="config-form">
+                <div class="form-group">
+                    <label for="provider-select">LLM Provider</label>
+                    <select id="provider-select">
+                        <option value="ollama">Ollama (Offline/Local)</option>
+                        <option value="openai">OpenAI (Cloud)</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="ollama-url-group">
+                    <label for="ollama-url">Ollama Base URL</label>
+                    <input type="text" id="ollama-url" placeholder="http://127.0.0.1:11434">
+                </div>
+
+                <div class="form-group">
+                    <label for="model-input">Model Name</label>
+                    <input type="text" id="model-input" placeholder="e.g. llama3, gpt-4o-mini">
+                </div>
+
+                <div class="form-group id-openai" id="openai-key-group" style="display: none;">
+                    <label for="openai-key">OpenAI API Key</label>
+                    <div class="input-with-icon">
+                        <input type="password" id="openai-key" placeholder="sk-...">
+                        <button type="button" id="toggle-key-visibility"><i class="fa-solid fa-eye"></i></button>
+                    </div>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <input type="checkbox" id="continuous-listening">
+                    <label for="continuous-listening">Hands-Free Mode (Continuous)</label>
+                </div>
+
+                <div class="form-group checkbox-group">
+                    <input type="checkbox" id="auto-speak" checked>
+                    <label for="auto-speak">Speak Responses (TTS)</label>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block"><i class="fa-solid fa-floppy-disk"></i> Save Configuration</button>
+            </form>
+
+            <div class="voice-selector">
+                <label for="tts-voice">System Voice Voice</label>
+                <select id="tts-voice"></select>
+            </div>
+
+            <div class="registered-tools">
+                <h3><i class="fa-solid fa-cubes"></i> Enabled Skills</h3>
+                <ul id="skills-list">
+                    <!-- Loaded dynamically -->
+                </ul>
+            </div>
+        </aside>
+
+        <!-- Main Workspace -->
+        <main class="main-content">
+            <header class="app-header">
+                <div class="logo">
+                    <div class="logo-orb"></div>
+                    <h1>Aura <span>Voice Assistant</span></h1>
+                </div>
+                <div class="status-indicator">
+                    <span id="connection-status" class="status connected"><span class="indicator-dot"></span> API Server Connected</span>
+                </div>
+            </header>
+
+            <!-- Agent Wave & Trigger Interface -->
+            <section class="agent-interaction">
+                <div class="visualizer-container">
+                    <canvas id="visualizer-canvas"></canvas>
+                    <div class="orb-container">
+                        <button id="mic-btn" class="mic-button" aria-label="Toggle Microphone">
+                            <span class="pulse-ring"></span>
+                            <span class="pulse-ring delay-1"></span>
+                            <span class="pulse-ring delay-2"></span>
+                            <i class="fa-solid fa-microphone mic-icon"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="listening-status" id="listening-status-text">Click the microphone or say "Aura" to start</div>
+            </section>
+
+            <!-- Conversation & Execution Output -->
+            <section class="console-section">
+                <div class="console-tabs">
+                    <button class="tab-btn active" data-tab="conversation"><i class="fa-solid fa-comments"></i> Conversation</button>
+                    <button class="tab-btn" data-tab="execution"><i class="fa-solid fa-terminal"></i> Execution Log</button>
+                </div>
+
+                <div class="tab-content active" id="conversation-tab">
+                    <div class="chat-container" id="chat-messages">
+                        <div class="chat-message assistant-message">
+                            <div class="msg-avatar"><i class="fa-solid fa-robot"></i></div>
+                            <div class="msg-bubble">
+                                Hello! I am Aura, your local day-to-day voice agent. Click the microphone or type below to start talking to me!
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Direct Text Box Backup input -->
+                    <div class="text-input-bar">
+                        <input type="text" id="text-query" placeholder="Type a task, note or search command directly...">
+                        <button id="send-text-btn" aria-label="Send query"><i class="fa-solid fa-paper-plane"></i></button>
+                    </div>
+                </div>
+
+                <div class="tab-content" id="execution-tab">
+                    <div class="execution-log" id="execution-log-output">
+                        <div class="log-entry system">[system]: Log initialized. Ready to execute local skills.</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="/frontend/app.js"></script>
+</body>
+</html>
