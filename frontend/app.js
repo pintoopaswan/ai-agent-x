@@ -30,9 +30,24 @@ const visualizerCanvas = document.getElementById('visualizer-canvas');
 const tabButtons = document.querySelectorAll('.tab-btn');
 const tabContents = document.querySelectorAll('.tab-content');
 
-// Canvas Audio wave animation variables
+// Dynamic Sidebar Controls
+const settingsToggleBtn = document.getElementById('settings-toggle-btn');
+const settingsCloseBtn = document.getElementById('settings-close-btn');
+const settingsSidebar = document.getElementById('settings-sidebar');
+
+// Floating Dashboard Elements
+const dashboardTime = document.getElementById('dashboard-time');
+const dashboardDate = document.getElementById('dashboard-date');
+const dashboardTemp = document.getElementById('dashboard-temp');
+const dashboardLocation = document.getElementById('dashboard-location');
+
+// Canvas Visualizer Engine (3D Sphere Particle System)
 let canvasCtx = visualizerCanvas.getContext('2d');
 let animationFrameId;
+let particles = [];
+const PARTICLE_COUNT = 150;
+let angleX = 0.002;
+let angleY = 0.005;
 
 // Initialize app
 document.addEventListener('DOMContentLoaded', () => {
@@ -43,6 +58,9 @@ document.addEventListener('DOMContentLoaded', () => {
     loadToolsList();
     setupConfigHandlers();
     setupCanvas();
+    setupSidebarToggle();
+    startClock();
+    loadMockDashboardMetrics();
 
     // Wire up query submitters
     sendTextBtn.addEventListener('click', handleTextQuerySubmit);
@@ -52,6 +70,53 @@ document.addEventListener('DOMContentLoaded', () => {
 
     micBtn.addEventListener('click', toggleListening);
 });
+
+// --- TIME & METRICS MOCK SENSORS ---
+
+function startClock() {
+    const updateTime = () => {
+        const now = new Date();
+        // Time
+        dashboardTime.textContent = now.toTimeString().split(' ')[0];
+        // Date
+        const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+        dashboardDate.textContent = now.toLocaleDateString('en-US', options);
+    };
+    updateTime();
+    setInterval(updateTime, 1000);
+}
+
+function loadMockDashboardMetrics() {
+    // Dynamic mock temperatures and standard fallback coordinate configurations
+    const locations = [
+        "San Francisco, CA", "New York, NY", "London, UK", "Paris, FR", "Tokyo, JP", "Berlin, DE"
+    ];
+    const temps = ["18°C", "22°C", "24°C", "15°C", "26°C", "21°C"];
+
+    // Randomize initial realistic readings on page load
+    const idx = Math.floor(Math.random() * locations.length);
+    dashboardTemp.textContent = temps[idx];
+    dashboardLocation.textContent = locations[idx];
+}
+
+// --- SIDEBAR DRAWER TOGGLERS ---
+
+function setupSidebarToggle() {
+    settingsToggleBtn.addEventListener('click', () => {
+        settingsSidebar.classList.add('open');
+    });
+
+    settingsCloseBtn.addEventListener('click', () => {
+        settingsSidebar.classList.remove('open');
+    });
+
+    // Close on escape press
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            settingsSidebar.classList.remove('open');
+        }
+    });
+}
 
 // --- UI AND CONFIG SETUP ---
 
@@ -69,7 +134,6 @@ function setupTabSwitching() {
 }
 
 function setupConfigHandlers() {
-    // Show/hide relevant fields on provider change
     providerSelect.addEventListener('change', () => {
         const val = providerSelect.value;
         if (val === 'openai') {
@@ -83,7 +147,6 @@ function setupConfigHandlers() {
         }
     });
 
-    // Toggle key visibility
     document.getElementById('toggle-key-visibility').addEventListener('click', () => {
         const type = openaiKeyInput.type === 'password' ? 'text' : 'password';
         openaiKeyInput.type = type;
@@ -92,7 +155,6 @@ function setupConfigHandlers() {
         icon.classList.toggle('fa-eye-slash');
     });
 
-    // Handle Config Save
     configForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const configData = {
@@ -119,7 +181,6 @@ function setupConfigHandlers() {
         }
     });
 
-    // Interactive settings check handlers
     continuousCheck.addEventListener('change', () => {
         continuousListening = continuousCheck.checked;
         logToTerminal('system', `Hands-free Mode is now ${continuousListening ? 'ON' : 'OFF'}`);
@@ -211,7 +272,7 @@ function initSpeechRecognition() {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
         logToTerminal('system', 'Web Speech API (SpeechRecognition) is not supported in this browser.');
-        listeningStatusText.textContent = 'Voice features not supported in this browser.';
+        listeningStatusText.textContent = 'Voice features not supported.';
         micBtn.disabled = true;
         return;
     }
@@ -224,10 +285,9 @@ function initSpeechRecognition() {
     recognition.onstart = () => {
         isListening = true;
         micBtn.classList.add('listening');
-        listeningStatusText.textContent = "Listening... Speak now";
+        listeningStatusText.textContent = "Listening...";
         listeningStatusText.classList.add('active');
         logToTerminal('system', 'Microphone active.');
-        startVisualizerAnimation();
     };
 
     recognition.onresult = (event) => {
@@ -246,20 +306,18 @@ function initSpeechRecognition() {
         isListening = false;
         micBtn.classList.remove('listening');
         listeningStatusText.classList.remove('active');
-        stopVisualizerAnimation();
 
-        // If continuous, restart after a brief pause unless already triggered or speaking
         if (continuousListening && !window.speechSynthesis.speaking) {
             setTimeout(startListening, 1500);
         } else {
-            listeningStatusText.textContent = 'Click the microphone or say "Aura" to start';
+            listeningStatusText.textContent = 'Click to speak or say "Aura"';
         }
     };
 }
 
 function initSpeechSynthesis() {
     if (!window.speechSynthesis) {
-        logToTerminal('system', 'Text-to-Speech (speechSynthesis) is not supported in this browser.');
+        logToTerminal('system', 'Text-to-Speech is not supported in this browser.');
         return;
     }
 
@@ -300,9 +358,7 @@ function startListening() {
             window.speechSynthesis.cancel();
         }
         recognition.start();
-    } catch (e) {
-        // Already started
-    }
+    } catch (e) {}
 }
 
 function stopListening() {
@@ -323,7 +379,6 @@ function toggleListening() {
 function speakText(text) {
     if (!autoSpeak || !window.speechSynthesis) return;
 
-    // Stop recognition during TTS output to avoid self-loop
     const wasContinuous = continuousListening;
     if (wasContinuous) {
         continuousListening = false;
@@ -340,7 +395,6 @@ function speakText(text) {
     }
 
     currentTtsUtterance.onend = () => {
-        // Restore continuous listening if it was active
         if (wasContinuous) {
             continuousListening = true;
             setTimeout(startListening, 1000);
@@ -371,7 +425,6 @@ async function sendQueryToAgent(queryText) {
 
         const data = await res.json();
 
-        // Log details to execution log
         if (data.thought) {
             logToTerminal('thought', data.thought);
         }
@@ -386,13 +439,12 @@ async function sendQueryToAgent(queryText) {
             speakText(data.response);
         }
 
-        // Update local conversational history
         if (data.history) {
             conversationHistory = data.history;
         }
     } catch (err) {
         logToTerminal('system', `Failed to get response: ${err.message}`);
-        appendMessage('assistant', `Sorry, I encountered a connection error. Please verify the backend endpoint and your connection.`);
+        appendMessage('assistant', `Connection error occurred.`);
     }
 }
 
@@ -405,91 +457,106 @@ function handleTextQuerySubmit() {
     sendQueryToAgent(txt);
 }
 
-// --- CANVAS OSCILLOSCOPE ANIMATION ---
+// --- ADVANCED 3D PARTICLE SPHERE ENGINE ---
+
+class Particle3D {
+    constructor() {
+        this.reset();
+    }
+
+    reset() {
+        // Place particles on a sphere shell coordinates
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos((Math.random() * 2) - 1);
+        const radius = 170 + Math.random() * 15; // Base radius size
+
+        this.x = radius * Math.sin(phi) * Math.cos(theta);
+        this.y = radius * Math.sin(phi) * Math.sin(theta);
+        this.z = radius * Math.cos(phi);
+
+        this.colorVal = Math.random();
+    }
+
+    rotateX(angle) {
+        const rad = angle;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const y1 = this.y * cos - this.z * sin;
+        const z1 = this.y * sin + this.z * cos;
+        this.y = y1;
+        this.z = z1;
+    }
+
+    rotateY(angle) {
+        const rad = angle;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const x1 = this.x * cos - this.z * sin;
+        const z1 = this.x * sin + this.z * cos;
+        this.x = x1;
+        this.z = z1;
+    }
+
+    draw(ctx, width, height, isSpeechActive) {
+        // Simple perspective projection
+        const focalLength = 350;
+        const scale = focalLength / (focalLength + this.z);
+
+        const projX = (this.x * scale) + width / 2;
+        const projY = (this.y * scale) + height / 2;
+
+        // Depth-based size and transparency values
+        const size = Math.max(0.5, (2.5 * scale) + (isSpeechActive ? 1.5 : 0));
+        const alpha = Math.min(1.0, Math.max(0.1, (focalLength - this.z) / (focalLength * 1.5)));
+
+        ctx.beginPath();
+        ctx.arc(projX, projY, size, 0, Math.PI * 2);
+
+        if (isSpeechActive) {
+            // Hot interactive glowing color scheme
+            ctx.fillStyle = `rgba(0, 242, 254, ${alpha})`;
+        } else {
+            // Idle elegant space matrix colors
+            ctx.fillStyle = `rgba(79, 172, 254, ${alpha * 0.7})`;
+        }
+
+        ctx.fill();
+    }
+}
 
 function setupCanvas() {
     const resizeCanvas = () => {
-        visualizerCanvas.width = visualizerCanvas.parentElement.clientWidth;
-        visualizerCanvas.height = visualizerCanvas.parentElement.clientHeight;
+        visualizerCanvas.width = window.innerWidth;
+        visualizerCanvas.height = window.innerHeight;
     };
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
-    drawWave(0);
-}
 
-function drawWave(time) {
-    const width = visualizerCanvas.width;
-    const height = visualizerCanvas.height;
-
-    canvasCtx.clearRect(0, 0, width, height);
-
-    if (!isListening) {
-        // Idle thin elegant circle/wave
-        canvasCtx.beginPath();
-        canvasCtx.arc(width / 2, height / 2, 70, 0, 2 * Math.PI);
-        canvasCtx.strokeStyle = 'rgba(0, 242, 254, 0.15)';
-        canvasCtx.lineWidth = 1.5;
-        canvasCtx.stroke();
-        return;
+    // Seed particles
+    particles = [];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+        particles.push(new Particle3D());
     }
 
-    // Draw 3 layers of harmonic interactive waves rotating/pulsing
-    const centerX = width / 2;
-    const centerY = height / 2;
-    const baseRadius = 75;
-
-    for (let layer = 0; layer < 3; layer++) {
-        canvasCtx.beginPath();
-        const segments = 120;
-        const speedMultiplier = (layer + 1) * 0.003;
-        const frequency = 4 + layer * 2;
-        const amplitude = 12 - layer * 3;
-
-        for (let i = 0; i <= segments; i++) {
-            const angle = (i / segments) * Math.PI * 2;
-            const waveOffset = Math.sin(angle * frequency + time * speedMultiplier) * amplitude;
-            const r = baseRadius + waveOffset;
-            const x = centerX + Math.cos(angle) * r;
-            const y = centerY + Math.sin(angle) * r;
-
-            if (i === 0) {
-                canvasCtx.moveTo(x, y);
-            } else {
-                canvasCtx.lineTo(x, y);
-            }
-        }
-
-        canvasCtx.closePath();
-
-        if (layer === 0) {
-            canvasCtx.strokeStyle = 'rgba(0, 242, 254, 0.8)';
-            canvasCtx.shadowBlur = 15;
-            canvasCtx.shadowColor = 'rgba(0, 242, 254, 0.5)';
-        } else if (layer === 1) {
-            canvasCtx.strokeStyle = 'rgba(79, 172, 254, 0.5)';
-            canvasCtx.shadowBlur = 0;
-        } else {
-            canvasCtx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-            canvasCtx.shadowBlur = 0;
-        }
-
-        canvasCtx.lineWidth = 2;
-        canvasCtx.stroke();
-    }
-
-    // Reset shadow
-    canvasCtx.shadowBlur = 0;
+    startVisualizer();
 }
 
-function startVisualizerAnimation() {
-    const animate = (time) => {
-        drawWave(time);
+function startVisualizer() {
+    const animate = () => {
+        canvasCtx.clearRect(0, 0, visualizerCanvas.width, visualizerCanvas.height);
+
+        // Adjust rotational speed based on microphone state
+        const currAngleX = isListening ? angleX * 5 : angleX;
+        const currAngleY = isListening ? angleY * 5 : angleY;
+
+        // Draw connections / connections density when speaking
+        particles.forEach(p => {
+            p.rotateX(currAngleX);
+            p.rotateY(currAngleY);
+            p.draw(canvasCtx, visualizerCanvas.width, visualizerCanvas.height, isListening);
+        });
+
         animationFrameId = requestAnimationFrame(animate);
     };
-    animate(0);
-}
-
-function stopVisualizerAnimation() {
-    cancelAnimationFrame(animationFrameId);
-    drawWave(0); // redraw idle
+    animate();
 }
