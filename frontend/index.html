@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Aura - Voice AI Agent</title>
+    <title>Aura - 3D Voice Assistant</title>
     <link rel="stylesheet" href="/frontend/style.css">
     <!-- FontAwesome icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -11,15 +11,110 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
-    <div class="glass-bg"></div>
+    <!-- Fullscreen 3D Background Canvas -->
+    <canvas id="visualizer-canvas"></canvas>
+    <div class="vignette-overlay"></div>
 
-    <div class="app-container">
-        <!-- Sidebar config panel -->
-        <aside class="config-sidebar">
-            <div class="sidebar-header">
-                <h2><i class="fa-solid fa-sliders"></i> System Settings</h2>
+    <!-- Main Viewport Interface -->
+    <div class="viewport-container">
+        <!-- Top Navigation Bar -->
+        <header class="top-nav">
+            <div class="logo">
+                <div class="logo-orb"></div>
+                <h1>Aura <span>3D AI Assistant</span></h1>
             </div>
 
+            <div class="nav-actions">
+                <span id="connection-status" class="status connected">
+                    <span class="indicator-dot"></span> Online
+                </span>
+                <button id="settings-toggle-btn" class="icon-btn" aria-label="Open Settings">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic Floating Center Dashboard -->
+        <main class="center-stage">
+            <div class="dashboard-card">
+                <div class="dateTime-group">
+                    <h2 id="dashboard-time">00:00:00</h2>
+                    <p id="dashboard-date">Loading date...</p>
+                </div>
+
+                <div class="divider"></div>
+
+                <div class="environment-group">
+                    <div class="env-item">
+                        <i class="fa-solid fa-cloud-sun icon-weather"></i>
+                        <div>
+                            <span class="env-val" id="dashboard-temp">22°C</span>
+                            <span class="env-lbl">Temperature</span>
+                        </div>
+                    </div>
+                    <div class="env-item">
+                        <i class="fa-solid fa-location-dot icon-location"></i>
+                        <div>
+                            <span class="env-val" id="dashboard-location">San Francisco, CA</span>
+                            <span class="env-lbl">Local Location</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactivity Core Orb Overlay -->
+            <div class="orb-container">
+                <button id="mic-btn" class="mic-button" aria-label="Toggle Microphone">
+                    <span class="pulse-ring"></span>
+                    <span class="pulse-ring delay-1"></span>
+                    <i class="fa-solid fa-microphone mic-icon"></i>
+                </button>
+                <div class="listening-status" id="listening-status-text">Click to speak or say "Aura"</div>
+            </div>
+        </main>
+
+        <!-- Lower Console Panels -->
+        <section class="console-drawer">
+            <div class="console-tabs">
+                <button class="tab-btn active" data-tab="conversation"><i class="fa-solid fa-comments"></i> Conversation</button>
+                <button class="tab-btn" data-tab="execution"><i class="fa-solid fa-terminal"></i> Terminal Logs</button>
+            </div>
+
+            <div class="tab-content active" id="conversation-tab">
+                <div class="chat-container" id="chat-messages">
+                    <div class="chat-message assistant-message">
+                        <div class="msg-avatar"><i class="fa-solid fa-robot"></i></div>
+                        <div class="msg-bubble">
+                            Welcome back! I'm Aura, your local 3D virtual agent. Click the microphone or type below to talk to me!
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Query text entry -->
+                <div class="text-input-bar">
+                    <input type="text" id="text-query" placeholder="Type a task, note or search command directly...">
+                    <button id="send-text-btn" aria-label="Send query"><i class="fa-solid fa-paper-plane"></i></button>
+                </div>
+            </div>
+
+            <div class="tab-content" id="execution-tab">
+                <div class="execution-log" id="execution-log-output">
+                    <div class="log-entry system">[system]: Log initialized. Ready to execute local skills.</div>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Sliding Sidebar Settings Drawer -->
+    <aside class="settings-drawer" id="settings-sidebar">
+        <div class="drawer-header">
+            <h2><i class="fa-solid fa-sliders"></i> System Settings</h2>
+            <button id="settings-close-btn" class="icon-btn" aria-label="Close Settings">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <div class="drawer-body">
             <form id="config-form">
                 <div class="form-group">
                     <label for="provider-select">LLM Provider</label>
@@ -61,7 +156,7 @@
             </form>
 
             <div class="voice-selector">
-                <label for="tts-voice">System Voice Voice</label>
+                <label for="tts-voice">System Voice</label>
                 <select id="tts-voice"></select>
             </div>
 
@@ -71,68 +166,8 @@
                     <!-- Loaded dynamically -->
                 </ul>
             </div>
-        </aside>
-
-        <!-- Main Workspace -->
-        <main class="main-content">
-            <header class="app-header">
-                <div class="logo">
-                    <div class="logo-orb"></div>
-                    <h1>Aura <span>Voice Assistant</span></h1>
-                </div>
-                <div class="status-indicator">
-                    <span id="connection-status" class="status connected"><span class="indicator-dot"></span> API Server Connected</span>
-                </div>
-            </header>
-
-            <!-- Agent Wave & Trigger Interface -->
-            <section class="agent-interaction">
-                <div class="visualizer-container">
-                    <canvas id="visualizer-canvas"></canvas>
-                    <div class="orb-container">
-                        <button id="mic-btn" class="mic-button" aria-label="Toggle Microphone">
-                            <span class="pulse-ring"></span>
-                            <span class="pulse-ring delay-1"></span>
-                            <span class="pulse-ring delay-2"></span>
-                            <i class="fa-solid fa-microphone mic-icon"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="listening-status" id="listening-status-text">Click the microphone or say "Aura" to start</div>
-            </section>
-
-            <!-- Conversation & Execution Output -->
-            <section class="console-section">
-                <div class="console-tabs">
-                    <button class="tab-btn active" data-tab="conversation"><i class="fa-solid fa-comments"></i> Conversation</button>
-                    <button class="tab-btn" data-tab="execution"><i class="fa-solid fa-terminal"></i> Execution Log</button>
-                </div>
-
-                <div class="tab-content active" id="conversation-tab">
-                    <div class="chat-container" id="chat-messages">
-                        <div class="chat-message assistant-message">
-                            <div class="msg-avatar"><i class="fa-solid fa-robot"></i></div>
-                            <div class="msg-bubble">
-                                Hello! I am Aura, your local day-to-day voice agent. Click the microphone or type below to start talking to me!
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Direct Text Box Backup input -->
-                    <div class="text-input-bar">
-                        <input type="text" id="text-query" placeholder="Type a task, note or search command directly...">
-                        <button id="send-text-btn" aria-label="Send query"><i class="fa-solid fa-paper-plane"></i></button>
-                    </div>
-                </div>
-
-                <div class="tab-content" id="execution-tab">
-                    <div class="execution-log" id="execution-log-output">
-                        <div class="log-entry system">[system]: Log initialized. Ready to execute local skills.</div>
-                    </div>
-                </div>
-            </section>
-        </main>
-    </div>
+        </div>
+    </aside>
 
     <script src="/frontend/app.js"></script>
 </body>

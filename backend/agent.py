@@ -22,26 +22,26 @@ You have access to a variety of tools:
 
 When a user speaks or submits a command, you should decide if you need to call a tool.
 You MUST respond using JSON format. Your response should contain the following fields:
-1. "thought": Your reasoning about what to do next.
+1. "thought": Keep this extremely concise (less than 5 words) to avoid delay.
 2. "tool_calls": A list of tool calls, or null if no tool is needed. Each tool call must be an object with:
    - "name": The name of the tool to run.
    - "arguments": A dictionary of arguments for that tool.
-3. "response": A conversational, friendly, spoken-style summary/response to the user (e.g., "I've added that task to your list" or "Sure, searching the web for you now...").
+3. "response": A conversational, friendly, spoken-style summary/response to the user.
 
 IMPORTANT RULES:
 - If a tool is needed, list it in "tool_calls". After the tool is executed, you will be called again with the tool output so you can formulate a final answer.
 - Keep your conversational "response" concise, warm, and natural since it will be spoken back to the user via Text-to-Speech.
-- Always output valid JSON only. Do not wrap it in markdown code blocks like ```json ... ```.
+- Always output valid JSON only. Do not wrap it in markdown code blocks.
 
 Examples:
 - User: "Add buy groceries to my todo list"
-  Output: {{"thought": "The user wants to add 'buy groceries' to their todo list. I should call the add_todo_item tool.", "tool_calls": [{{"name": "add_todo_item", "arguments": {{"title": "buy groceries"}}}}], "response": "Alright, I'll add 'buy groceries' to your to-do list."}}
+  Output: {{"thought": "Add groceries.", "tool_calls": [{{"name": "add_todo_item", "arguments": {{"title": "buy groceries"}}}}], "response": "Alright, I'll add 'buy groceries' to your to-do list."}}
 
 - User: "What is the date today?"
-  Output: {{"thought": "The user is asking for the current date. I should call get_current_datetime.", "tool_calls": [{{"name": "get_current_datetime", "arguments": {{}}}}], "response": "Checking the date and time for you."}}
+  Output: {{"thought": "Check date.", "tool_calls": [{{"name": "get_current_datetime", "arguments": {{}}}}], "response": "Checking the date and time for you."}}
 
 - User: "Hi there!"
-  Output: {{"thought": "Just a friendly greeting.", "tool_calls": null, "response": "Hello! I'm Aura. How can I help you today?"}}
+  Output: {{"thought": "Greeting user.", "tool_calls": null, "response": "Hello! I'm Aura. How can I help you today?"}}
 """
 
 def generate_tools_documentation() -> str:
@@ -88,41 +88,56 @@ def run_openai_turn(messages: List[Dict[str, str]]) -> Dict[str, Any]:
         }
 
 def run_ollama_turn(messages: List[Dict[str, str]]) -> Dict[str, Any]:
-    """Interacts with local Ollama instance."""
-    try:
-        url = f"{OLLAMA_BASE_URL}/api/chat"
-        payload = {
-            "model": OLLAMA_MODEL,
-            "messages": messages,
-            "stream": False,
-            "options": {
-                "temperature": 0.4
-            },
-            "format": "json"
-        }
-        with httpx.Client(timeout=30.0) as client:
-            resp = client.post(url, json=payload)
-            if resp.status_code == 200:
-                content = resp.json().get("message", {}).get("content", "{}")
-                return parse_json_response(content)
-            else:
-                return {
-                    "thought": f"Ollama error: HTTP {resp.status_code}",
-                    "tool_calls": None,
-                    "response": "Ollama is not responding. Please make sure the service is running locally."
-                }
-    except Exception as e:
-        logger.error(f"Ollama error: {e}")
-        return {
-            "thought": "Ollama connection failed.",
-            "tool_calls": None,
-            "response": "I couldn't reach my local model. Please ensure Ollama is installed and running."
-        }
+    """Interacts with local Ollama instance with fallback routing (try config url, localhost, and 127.0.0.1 loop)."""
+    urls_to_try = [OLLAMA_BASE_URL]
+
+    # Generate fallbacks dynamically
+    if "127.0.0.1" in OLLAMA_BASE_URL:
+        urls_to_try.append(OLLAMA_BASE_URL.replace("127.0.0.1", "localhost"))
+    elif "localhost" in OLLAMA_BASE_URL:
+        urls_to_try.append(OLLAMA_BASE_URL.replace("localhost", "127.0.0.1"))
+    else:
+        urls_to_try.extend(["http://127.0.0.1:11434", "http://localhost:11434"])
+
+    # Deduplicate but preserve order
+    seen = set()
+    dedup_urls = [x for x in urls_to_try if not (x in seen or seen.add(x))]
+
+    last_error = None
+    for try_url in dedup_urls:
+        try:
+            url = f"{try_url}/api/chat"
+            payload = {
+                "model": OLLAMA_MODEL,
+                "messages": messages,
+                "stream": False,
+                "options": {
+                    "temperature": 0.3,
+                    "num_predict": 150 # Drastically limit predictions to optimize latency
+                },
+                "format": "json"
+            }
+            with httpx.Client(timeout=10.0) as client:
+                resp = client.post(url, json=payload)
+                if resp.status_code == 200:
+                    content = resp.json().get("message", {}).get("content", "{}")
+                    return parse_json_response(content)
+                else:
+                    last_error = f"HTTP {resp.status_code}"
+        except Exception as e:
+            last_error = str(e)
+
+    # All routing attempts failed
+    logger.error(f"Ollama connection failed: {last_error}")
+    return {
+        "thought": "Ollama connection failed.",
+        "tool_calls": None,
+        "response": "I couldn't reach my local model. Please ensure Ollama is installed, running (e.g. run 'ollama serve' in your terminal), and you have downloaded the model (e.g. run 'ollama pull llama3')."
+    }
 
 def parse_json_response(content: str) -> Dict[str, Any]:
     """Helper to safely parse the JSON returned by LLM models."""
     content = content.strip()
-    # Handle markdown block wraps just in case
     if content.startswith("```"):
         lines = content.split("\n")
         if lines[0].startswith("```json"):
@@ -158,11 +173,9 @@ def execute_agent_loop(user_query: str, history: List[Dict[str, str]] = None) ->
     decision = run_agent_turn(current_turn_history)
     tool_calls = decision.get("tool_calls")
 
-    # Store decision in current history for final answer turn if tools are used
     current_turn_history.append({"role": "assistant", "content": json.dumps(decision)})
 
     if not tool_calls:
-        # No tool needed, return immediate response
         return decision, current_turn_history
 
     # Execute tools
@@ -173,7 +186,6 @@ def execute_agent_loop(user_query: str, history: List[Dict[str, str]] = None) ->
 
         if name in TOOLS_MAP:
             try:
-                # Handle empty args
                 if not args:
                     res = TOOLS_MAP[name]()
                 else:
@@ -184,7 +196,6 @@ def execute_agent_loop(user_query: str, history: List[Dict[str, str]] = None) ->
         else:
             tool_outputs.append(f"Tool '{name}' is not registered or unavailable.")
 
-    # Combine tool results and pass back to LLM for final synthesis
     tool_result_content = "\n".join(tool_outputs)
     current_turn_history.append({"role": "user", "content": f"System Tool Execution Results:\n{tool_result_content}"})
 
